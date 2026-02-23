@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⛏️ Mining Tycoon</title>
+<link rel="stylesheet" href="mining.css">
+</head>
+<body>
+
+<h1>⛏️ MINING TYCOON ⛏️</h1>
+<div class="stars-bar" id="starsBar">☆☆☆☆☆</div>
+
+<div class="game-wrapper">
+  <!-- LEFT -->
+  <div class="mine-section">
+    <div class="mine-header">
+      <div class="mine-info">
+        <h2>⛰️ เหมือง Lv.<span id="mineLv">1</span></h2>
+        <p>คลิกแร่เพื่อขุด! | ความยาก: <span id="diffTag" style="font-weight:700">เริ่มต้น</span></p>
+      </div>
+      <div class="money-display">
+        <div class="label">💰 เงินสด</div>
+        <div class="amount" id="moneyDisplay">$0</div>
+      </div>
+    </div>
+
+    <div class="mine-grid-container">
+      <div class="mine-grid" id="mineGrid"></div>
+      <div class="mine-progress">
+        <span class="label">แร่คงเหลือ:</span>
+        <div class="prog-bg"><div class="prog-fill" id="oreProgress" style="width:100%"></div></div>
+        <span class="cnt" id="oreCount">0/0</span>
+      </div>
+    </div>
+
+    <button class="btn-mine" id="autoBtn" onclick="toggleAuto()">
+      ⚡ AUTO MINE (ซื้ออัพเกรดก่อน)
+    </button>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right-panel">
+    <div class="panel-card">
+      <h3>🎒 กระเป๋าแร่</h3>
+      <div id="inventoryList"></div>
+      <button class="btn-sell-all" onclick="sellAll()">💰 ขายทั้งหมด</button>
+    </div>
+
+    <div class="panel-card">
+      <h3>🔧 อัพเกรด</h3>
+      <div id="upgradeList"></div>
+    </div>
+
+    <div class="panel-card">
+      <h3>📊 สถิติ</h3>
+      <div class="stat-row"><span class="stat-label">แร่ขุดรวม</span><span class="stat-value" id="sTotalMined">0</span></div>
+      <div class="stat-row"><span class="stat-label">รายได้รวม</span><span class="stat-value" id="sTotalEarned">$0</span></div>
+      <div class="stat-row"><span class="stat-label">รอบ Prestige</span><span class="stat-value" id="sPrestige">0</span></div>
+      <div class="stat-row"><span class="stat-label">พลังขุด/คลิก</span><span class="stat-value" id="sPower">1</span></div>
+      <div class="stat-row"><span class="stat-label">แร่ต่อคลิก</span><span class="stat-value" id="sMulti">x1</span></div>
+      <div class="stat-row"><span class="stat-label">HP แร่ (x เท่า)</span><span class="stat-value" id="sHpMult">x1.00</span></div>
+      <div class="stat-row"><span class="stat-label">โบนัสราคาแร่</span><span class="stat-value" id="sValueMult">x1.00</span></div>
+      <div class="stat-row"><span class="stat-label">ความยาก</span><span class="stat-value" id="sDifficulty">เริ่มต้น</span></div>
+    </div>
+  </div>
+
+<button class="lb-btn" onclick="openLeaderboard()">🏆 LEADERBOARD</button>
+
+</div>
+
+<script>
+ const ORE_TYPES = [
+  { id:'coal',     emoji:'🪨', name:'ถ่านหิน', value:1,   weight:38, baseHp:2 },
+  { id:'iron',     emoji:'🔩', name:'เหล็ก',   value:5,   weight:26, baseHp:3 },
+  { id:'silver',   emoji:'🥈', name:'เงิน',    value:14,  weight:16, baseHp:4 },
+  { id:'gold',     emoji:'🥇', name:'ทอง',     value:38,  weight:10, baseHp:5 },
+  { id:'emerald',  emoji:'💚', name:'มรกต',    value:85,  weight:5,  baseHp:6 },
+  { id:'ruby',     emoji:'❤️', name:'ทับทิม',  value:160, weight:3,  baseHp:7 },
+  { id:'sapphire', emoji:'💙', name:'แซฟไฟร์', value:300, weight:1.5,baseHp:8 },
+  { id:'diamond',  emoji:'💎', name:'เพชร',    value:650, weight:0.5,baseHp:10},
+];
+
+const UPGRADES = [
+  { id:'pickaxe', name:'จอบขุดแร่',    emoji:'⛏️',  desc:'พลังขุด +2 ต่อระดับ',           baseCost:25,  mult:2.5,  max:10 },
+  { id:'multi',   name:'ไดนาไมต์',     emoji:'💥',  desc:'ขุดแร่ได้ +2 ก้อนต่อคลิก',      baseCost:150, mult:3.2,  max:5  },
+  { id:'auto',    name:'เครื่องขุดอัตโนมัติ', emoji:'🤖', desc:'ขุดแร่เองทุก 800ms',   baseCost:400, mult:4.0,  max:5  },
+  { id:'luck',    name:'คาถาโชคดี',    emoji:'🍀',  desc:'เพิ่มโอกาสแร่หายาก +15%',      baseCost:280, mult:3.5,  max:5  },
+  { id:'value',   name:'นักประเมินแร่', emoji:'💰',  desc:'มูลค่าแร่ทุกชนิด +20%',        baseCost:500, mult:4.5,  max:5  },
+];
+
+const GRID = 80;
+
+let G = {
+  money: 0, stars: 0,
+  inventory: {}, upgrades: { pickaxe:0, multi:0, auto:0, luck:0, value:0 },
+  cells: [], totalOres: GRID, oresMined: 0,
+  totalMined: 0, totalEarned: 0, prestige: 0,
+  autoOn: false, autoTimer: null,
+};
+
+function power() { return 2 + G.upgrades.pickaxe * 2; }
+function multiHit() { return 1 + G.upgrades.multi * 2; }
+function luckBonus() { return G.upgrades.luck * 0.15 + G.stars * 0.05; }
+function valueBonus() { return (1 + G.upgrades.value * 0.2) * (1 + G.stars * 0.3); } // แร่แพงขึ้นตามดาว
+function autoSpeed() { return Math.max(150, 800 - G.upgrades.auto * 120); }
+
+// HP ของแร่เพิ่มตามดาว: ทุก 1 ดาว = +25% HP (ทบต้น)
+function starHpMult() { return Math.pow(1.25, G.stars); }
+
+// ระดับความยากตามดาว
+function difficultyLabel() {
+  const s = G.stars;
+  if(s === 0) return { label:'เริ่มต้น', color:'#2ecc71' };
+  if(s <= 2)  return { label:'ง่าย', color:'#27ae60' };
+  if(s <= 4)  return { label:'ปานกลาง', color:'#f5c842' };
+  if(s <= 6)  return { label:'ยาก', color:'#e67e22' };
+  if(s <= 9)  return { label:'อันตราย', color:'#e74c3c' };
+  if(s <= 14) return { label:'นรก 🔥', color:'#c0392b' };
+  return { label:'เป็นไปไม่ได้ 💀', color:'#8e44ad' };
+}
+
+function upgradeCost(id) {
+  const u = UPGRADES.find(x=>x.id===id);
+  const lv = G.upgrades[id];
+  return lv >= u.max ? Infinity : Math.floor(u.baseCost * Math.pow(u.mult, lv));
+}
+
+function oreValue(ore) { return Math.ceil(ore.value * valueBonus()); }
+
+function pickOre() {
+  const luck = luckBonus();
+  const weights = ORE_TYPES.map((o,i) => {
+    let w = o.weight;
+    if(i > 2) w *= (1 + luck);
+    return w;
+  });
+  const total = weights.reduce((a,b)=>a+b, 0);
+  let r = Math.random() * total;
+  for(let i=0; i<ORE_TYPES.length; i++) {
+    r -= weights[i];
+    if(r <= 0) return { ...ORE_TYPES[i] };
+  }
+  return { ...ORE_TYPES[0] };
+}
+
+function generateMine() {
+  G.cells = [];
+  const mult = starHpMult();
+  for(let i=0; i<GRID; i++) {
+    const ore = pickOre();
+    const hp = Math.ceil(ore.baseHp * mult);
+    G.cells.push({ ...ore, hp, maxHp: hp });
+  }
+  G.totalOres = GRID;
+  G.oresMined = 0;
+}
+
+function renderMine() {
+  const grid = document.getElementById('mineGrid');
+  grid.innerHTML = '';
+  G.cells.forEach((cell, i) => {
+    const div = document.createElement('div');
+    if(!cell) {
+      div.className = 'ore-cell empty';
+    } else {
+      div.className = 'ore-cell ' + cell.id;
+      const hpPct = (cell.hp / cell.maxHp * 100);
+      div.innerHTML = `<span>${cell.emoji}</span><div class="shine"></div><div class="cell-hp"><div class="cell-hp-fill" style="width:${hpPct}%"></div></div>`;
+      div.title = `${cell.name} | HP: ${cell.hp}/${cell.maxHp} | มูลค่า: $${oreValue(cell)}`;
+      div.onclick = (e) => hitCell(i, e);
+    }
+    grid.appendChild(div);
+  });
+  updateProgress();
+}
+
+function updateCellEl(i) {
+  const cell = G.cells[i];
+  const el = document.getElementById('mineGrid').children[i];
+  if(!el) return;
+  if(!cell) {
+    el.className = 'ore-cell empty';
+    el.innerHTML = '';
+    el.onclick = null;
+    el.title = '';
+  } else {
+    const hpPct = (cell.hp / cell.maxHp * 100);
+    el.querySelector('.cell-hp-fill').style.width = hpPct + '%';
+  }
+}
+
+function hitCell(idx, event) {
+  if(!G.cells[idx]) return;
+  const p = power();
+  const m = multiHit();
+  const targets = [idx];
+
+  if(m > 1) {
+    const avail = G.cells.map((c,i)=>c?i:null).filter(i=>i!==null&&i!==idx);
+    for(let k=1; k<m && avail.length>0; k++) {
+      const ri = Math.floor(Math.random()*avail.length);
+      targets.push(avail.splice(ri,1)[0]);
+    }
+  }
+
+  targets.forEach(ti => damageCell(ti, p));
+
+  // Shake animation on clicked cell
+  const el = document.getElementById('mineGrid').children[idx];
+  if(el) { el.classList.add('shaking'); setTimeout(()=>el.classList.remove('shaking'),200); }
+
+  // Sound
+  if(m > 1) { SFX.multi(); if(event) floatText(event.clientX, event.clientY, `×${m}💥`, '#ff4d88'); }
+  else {
+    const cellAfter = G.cells[idx];
+    if(!cellAfter) {} // collect sound fired in damageCell
+    else if(cellAfter.hp <= 1) SFX.hitHard();
+    else SFX.hit();
+  }
+
+  updateProgress();
+  renderAll();
+}
+
+function damageCell(idx, dmg) {
+  const cell = G.cells[idx];
+  if(!cell) return;
+  cell.hp -= dmg;
+  if(cell.hp <= 0) {
+    G.inventory[cell.id] = (G.inventory[cell.id]||0)+1;
+    const rarity = ORE_TYPES.findIndex(o=>o.id===cell.id);
+    SFX.collect(rarity);
+    G.cells[idx] = null;
+    G.oresMined++;
+    G.totalMined++;
+  }
+  updateCellEl(idx);
+}
+
+function updateProgress() {
+  const remaining = G.cells.filter(c=>c).length;
+  const pct = G.totalOres > 0 ? remaining/G.totalOres*100 : 0;
+  document.getElementById('oreProgress').style.width = pct + '%';
+  document.getElementById('oreCount').textContent = `${remaining}/${G.totalOres}`;
+  if(remaining === 0) setTimeout(triggerReset, 400);
+}
+
+function sellOre(id) {
+  const cnt = G.inventory[id]||0;
+  if(!cnt) return;
+  const ore = ORE_TYPES.find(o=>o.id===id);
+  const val = cnt * oreValue(ore);
+  G.money += val;
+  G.totalEarned += val;
+  delete G.inventory[id];
+  floatText(window.innerWidth/2, window.innerHeight*0.4, `+$${val}`, '#f5c842');
+  SFX.sell();
+  renderAll();
+}
+
+function sellAll() {
+  let total = 0;
+  ORE_TYPES.forEach(ore => {
+    const cnt = G.inventory[ore.id]||0;
+    if(cnt) { total += cnt * oreValue(ore); delete G.inventory[ore.id]; }
+  });
+  if(!total) return;
+  G.money += total;
+  G.totalEarned += total;
+  floatText(window.innerWidth/2, window.innerHeight*0.35, `+$${total.toLocaleString()} 💰`, '#f5c842');
+  SFX.sell();
+  renderAll();
+}
+
+function buyUpgrade(id) {
+  const cost = upgradeCost(id);
+  const u = UPGRADES.find(x=>x.id===id);
+  if(G.money < cost || G.upgrades[id] >= u.max) return;
+  G.money -= cost;
+  G.upgrades[id]++;
+  SFX.upgrade();
+  if(id === 'auto' && G.autoOn) { clearInterval(G.autoTimer); startAuto(); }
+  renderAll();
+}
+
+function toggleAuto() {
+  if(G.upgrades.auto === 0) { floatText(window.innerWidth/2, 200, '❌ ซื้ออัพเกรดก่อน!', '#e74c3c'); return; }
+  G.autoOn = !G.autoOn;
+  SFX.autoToggle(G.autoOn);
+  const btn = document.getElementById('autoBtn');
+  if(G.autoOn) {
+    startAuto();
+    btn.innerHTML = '<span class="auto-dot"></span> AUTO กำลังทำงาน...';
+    btn.classList.add('active');
+  } else {
+    clearInterval(G.autoTimer);
+    btn.innerHTML = '⚡ AUTO MINE';
+    btn.classList.remove('active');
+  }
+}
+
+function startAuto() {
+  G.autoTimer = setInterval(() => {
+    const avail = G.cells.map((c,i)=>c?i:null).filter(i=>i!==null);
+    if(!avail.length) return;
+    const idx = avail[Math.floor(Math.random()*avail.length)];
+    damageCell(idx, power());
+    updateProgress();
+    renderAll();
+  }, autoSpeed());
+}
+
+function triggerReset() {
+  if(G.autoOn) { clearInterval(G.autoTimer); G.autoOn = false; }
+  sellAll();
+  G.stars++;
+  G.prestige++;
+  SFX.prestige();
+
+  const ov = document.createElement('div');
+  ov.className = 'reset-overlay';
+  const stStr = '⭐'.repeat(Math.min(G.stars, 15));
+  const diff = difficultyLabel();
+  const hpNext = Math.pow(1.25, G.stars).toFixed(2);
+  ov.innerHTML = `
+    <div class="reset-box">
+      <h2>🎉 เหมืองหมดแล้ว!</h2>
+      <div class="stars-big">${stStr}</div>
+      <p>
+        คุณขุดแร่จนหมดเหมือง!<br>
+        เหมืองจะรีเซ็ตกลับมาใหม่<br>
+        และคุณได้รับ <strong style="color:var(--gold)">+1 ⭐ ดาว</strong>!<br><br>
+        <span style="color:${diff.color};font-weight:700">⚠️ ความยาก: ${diff.label}</span><br>
+        <small style="color:#aaa">HP แร่รอบหน้า: <strong style="color:#f5c842">x${hpNext}</strong> เท่า | ราคาแร่ +30% 💰</small>
+      </p>
+      <button class="btn-reset-confirm" onclick="confirmReset(this.closest('.reset-overlay'))">
+        ⛏️ ขุดต่อ!
+      </button>
+    </div>`;
+  document.body.appendChild(ov);
+  renderAll();
+}
+
+function confirmReset(ov) {
+  ov.remove();
+  generateMine();
+  renderMine();
+  const btn = document.getElementById('autoBtn');
+  btn.innerHTML = '⚡ AUTO MINE';
+  btn.classList.remove('active');
+}
+
+function floatText(x, y, text, color='#f5c842') {
+  const d = document.createElement('div');
+  d.className = 'float-num';
+  d.style.left = x+'px'; d.style.top = y+'px'; d.style.color = color;
+  d.textContent = text;
+  document.body.appendChild(d);
+  setTimeout(()=>d.remove(), 950);
+}
+
+function renderInventory() {
+  const list = document.getElementById('inventoryList');
+  list.innerHTML = '';
+  let any = false;
+  ORE_TYPES.forEach(ore => {
+    const cnt = G.inventory[ore.id]||0;
+    if(!cnt) return;
+    any = true;
+    const div = document.createElement('div');
+    div.className = 'inv-item';
+    div.innerHTML = `
+      <div class="inv-icon">${ore.emoji}</div>
+      <div class="inv-info">
+        <div class="inv-name">${ore.name}</div>
+        <div class="inv-count">x${cnt} = <span class="inv-value">$${(cnt*oreValue(ore)).toLocaleString()}</span></div>
+      </div>
+      <button class="btn-sell" onclick="sellOre('${ore.id}')">ขาย</button>`;
+    list.appendChild(div);
+  });
+  if(!any) list.innerHTML = '<div style="text-align:center;color:var(--text-dim);font-size:12px;padding:8px">ยังไม่มีแร่</div>';
+}
+
+function renderUpgrades() {
+  const list = document.getElementById('upgradeList');
+  list.innerHTML = '';
+  UPGRADES.forEach(upg => {
+    const lv = G.upgrades[upg.id];
+    const cost = upgradeCost(upg.id);
+    const maxed = lv >= upg.max;
+    const canBuy = G.money >= cost;
+    const div = document.createElement('div');
+    div.className = 'upgrade-item';
+    div.innerHTML = `
+      <div class="upgrade-top">
+        <div class="upgrade-name">${upg.emoji} ${upg.name} <span class="upgrade-lv">Lv.${lv}/${upg.max}</span></div>
+      </div>
+      <div class="upgrade-desc">${upg.desc}</div>
+      <div class="upgrade-bottom">
+        <div class="upgrade-cost">${maxed?'✅ MAX':`💰 $${cost.toLocaleString()}`}</div>
+        <button class="btn-upgrade" ${maxed||!canBuy?'disabled':''} onclick="buyUpgrade('${upg.id}')">
+          ${maxed?'MAX':'อัพ!'}
+        </button>
+      </div>`;
+    list.appendChild(div);
+  });
+}
+
+function renderAll() {
+  document.getElementById('moneyDisplay').textContent = '$' + Math.floor(G.money).toLocaleString();
+  document.getElementById('mineLv').textContent = G.prestige + 1;
+  const stars = '⭐'.repeat(Math.min(G.stars,10)) + '☆'.repeat(Math.max(0,5-G.stars));
+  document.getElementById('starsBar').textContent = stars || '☆☆☆☆☆';
+  document.getElementById('sTotalMined').textContent = G.totalMined.toLocaleString();
+  document.getElementById('sTotalEarned').textContent = '$' + G.totalEarned.toLocaleString();
+  document.getElementById('sPrestige').textContent = G.prestige;
+  document.getElementById('sPower').textContent = power();
+  document.getElementById('sMulti').textContent = 'x' + multiHit();
+  document.getElementById('sHpMult').textContent = 'x' + starHpMult().toFixed(2);
+  document.getElementById('sValueMult').textContent = 'x' + valueBonus().toFixed(2);
+  const diff = difficultyLabel();
+  document.getElementById('sDifficulty').textContent = diff.label;
+  document.getElementById('sDifficulty').style.color = diff.color;
+  const diffTag = document.getElementById('diffTag');
+  if(diffTag) { diffTag.textContent = diff.label; diffTag.style.color = diff.color; }
+  renderInventory();
+  renderUpgrades();
+}
+
+// ===== SOUND ENGINE (Web Audio API) =====
+let audioCtx = null;
+let soundEnabled = true;
+
+function getAudioCtx() {
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playTone(opts) {
+  if(!soundEnabled) return;
+  try {
+    const ctx = getAudioCtx();
+    const { type='square', freq=220, freq2=freq, duration=0.12, vol=0.18, attack=0.005, decay=0.05, distortion=false } = opts;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    let chain = osc;
+
+    if(distortion) {
+      const wave = ctx.createWaveShaper();
+      const curve = new Float32Array(256);
+      for(let i=0;i<256;i++) { const x = (i*2/256)-1; curve[i] = (Math.PI+300)*x/(Math.PI+300*Math.abs(x)); }
+      wave.curve = curve;
+      osc.connect(wave);
+      wave.connect(gain);
+    } else {
+      osc.connect(gain);
+    }
+    gain.connect(ctx.destination);
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    if(freq2 !== freq) osc.frequency.linearRampToValueAtTime(freq2, ctx.currentTime + duration);
+
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(vol, ctx.currentTime + attack);
+    gain.gain.linearRampToValueAtTime(vol*0.6, ctx.currentTime + attack + decay);
+    gain.gain.linearRampToValueAtTime(0, ctx.currentTime + duration);
+
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + duration + 0.01);
+  } catch(e) {}
+}
+
+// Sound presets
+const SFX = {
+  hit() {
+    // Pickaxe clink — short metallic noise
+    playTone({ type:'sawtooth', freq:380, freq2:200, duration:0.08, vol:0.15, attack:0.002, decay:0.02, distortion:true });
+  },
+  hitHard() {
+    // Harder hit when ore has low HP
+    playTone({ type:'sawtooth', freq:260, freq2:120, duration:0.12, vol:0.22, attack:0.002, decay:0.03, distortion:true });
+    setTimeout(()=>playTone({ type:'sine', freq:180, freq2:80, duration:0.1, vol:0.1 }), 40);
+  },
+  collect(rarity=0) {
+    // Ore collected — ding! pitch by rarity
+    const notes = [440, 523, 659, 784, 880, 1047, 1175, 1319];
+    const freq = notes[Math.min(rarity, notes.length-1)];
+    playTone({ type:'sine', freq, freq2: freq*1.5, duration:0.25, vol:0.22, attack:0.005, decay:0.08 });
+    if(rarity >= 5) {
+      setTimeout(()=>playTone({ type:'sine', freq: freq*2, duration:0.2, vol:0.15, attack:0.01 }), 80);
+    }
+    if(rarity === 7) { // Diamond!
+      setTimeout(()=>playTone({ type:'sine', freq:2093, freq2:2637, duration:0.3, vol:0.18, attack:0.01 }), 150);
+    }
+  },
+  sell() {
+    // Cash register ding
+    playTone({ type:'sine', freq:880, duration:0.1, vol:0.2, attack:0.002 });
+    setTimeout(()=>playTone({ type:'sine', freq:1175, duration:0.15, vol:0.18, attack:0.002 }), 80);
+    setTimeout(()=>playTone({ type:'sine', freq:1568, duration:0.2, vol:0.15, attack:0.002 }), 160);
+  },
+  upgrade() {
+    // Level up fanfare
+    const melody = [523,659,784,1047];
+    melody.forEach((f,i)=>{
+      setTimeout(()=>playTone({ type:'square', freq:f, duration:0.12, vol:0.15, attack:0.005 }), i*80);
+    });
+  },
+  multi() {
+    // Explosion boom
+    playTone({ type:'sawtooth', freq:120, freq2:40, duration:0.25, vol:0.3, attack:0.003, decay:0.05, distortion:true });
+    playTone({ type:'sine', freq:80, freq2:30, duration:0.3, vol:0.2, attack:0.003 });
+  },
+  prestige() {
+    // Epic completion jingle
+    const notes = [523,659,784,659,784,1047,880,1175];
+    notes.forEach((f,i)=>{
+      setTimeout(()=>playTone({ type:'sine', freq:f, duration:0.2, vol:0.18, attack:0.01 }), i*120);
+    });
+  },
+  autoToggle(on) {
+    if(on) playTone({ type:'square', freq:440, freq2:880, duration:0.15, vol:0.15, attack:0.005 });
+    else   playTone({ type:'square', freq:880, freq2:220, duration:0.15, vol:0.12, attack:0.005 });
+  }
+};
+
+// Sound toggle button
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  const btn = document.getElementById('soundBtn');
+  btn.textContent = soundEnabled ? '🔊' : '🔇';
+  btn.title = soundEnabled ? 'ปิดเสียง' : 'เปิดเสียง';
+}
+
+// Inject sound button into header area
+document.addEventListener('DOMContentLoaded', () => {});
+(function injectSoundBtn() {
+  const btn = document.createElement('button');
+  btn.id = 'soundBtn';
+  btn.textContent = '🔊';
+  btn.title = 'ปิดเสียง';
+  btn.onclick = toggleSound;
+  btn.style.cssText = `
+    position:fixed; top:14px; right:16px; z-index:50;
+    background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12);
+    border-radius:8px; padding:6px 10px; font-size:18px;
+    cursor:pointer; transition:all 0.2s; color:#fff;
+  `;
+  btn.onmouseenter = ()=>{ btn.style.background='rgba(255,255,255,0.12)'; };
+  btn.onmouseleave = ()=>{ btn.style.background='rgba(255,255,255,0.06)'; };
+  document.body.appendChild(btn);
+})();
+
+
+// ===== LEADERBOARD SYSTEM (Persistent Shared Storage) =====
+const LB_KEY_MONEY = 'lb-money';
+const LB_KEY_STARS = 'lb-stars';
+const MAX_LB = 100;
+
+let myPlayerId = null;
+let myPlayerName = '';
+let lbTab = 'money'; // 'money' | 'stars'
+let lbData = { money: [], stars: [] };
+
+function getPlayerId() {
+  if(myPlayerId) return myPlayerId;
+  // Generate a unique ID stored in-memory (resets per session, which is fine for shared leaderboard)
+  myPlayerId = 'p_' + Math.random().toString(36).slice(2,10) + '_' + Date.now().toString(36);
+  return myPlayerId;
+}
+
+async function submitScore(name) {
+  if(!name || name.trim().length < 1) return;
+  myPlayerName = name.trim().slice(0, 20);
+  const pid = getPlayerId();
+  const entry = {
+    id: pid,
+    name: myPlayerName,
+    money: Math.floor(G.money + G.totalEarned),
+    stars: G.stars,
+    ts: Date.now()
+  };
+
+  try {
+    // Load current boards
+    let moneyBoard = await loadBoard(LB_KEY_MONEY);
+    let starsBoard = await loadBoard(LB_KEY_STARS);
+
+    // Upsert: remove old entry by this player ID, add new
+    moneyBoard = moneyBoard.filter(e => e.id !== pid);
+    starsBoard = starsBoard.filter(e => e.id !== pid);
+    moneyBoard.push(entry);
+    starsBoard.push(entry);
+
+    // Sort & trim to 100
+    moneyBoard.sort((a,b) => b.money - a.money || b.stars - a.stars);
+    starsBoard.sort((a,b) => b.stars - a.stars || b.money - a.money);
+    moneyBoard = moneyBoard.slice(0, MAX_LB);
+    starsBoard = starsBoard.slice(0, MAX_LB);
+
+    await window.storage.set(LB_KEY_MONEY, JSON.stringify(moneyBoard), true);
+    await window.storage.set(LB_KEY_STARS, JSON.stringify(starsBoard), true);
+
+    lbData.money = moneyBoard;
+    lbData.stars = starsBoard;
+    renderLbTable();
+    showLbStatus('✅ บันทึกคะแนนสำเร็จ!', '#2ecc71');
+    SFX.upgrade();
+  } catch(e) {
+    showLbStatus('❌ ไม่สามารถบันทึกได้', '#e74c3c');
+  }
+}
+
+async function loadBoard(key) {
+  try {
+    const res = await window.storage.get(key, true);
+    return JSON.parse(res.value);
+  } catch(e) {
+    return [];
+  }
+}
+
+async function loadLeaderboards() {
+  const el = document.getElementById('lbTableWrap');
+  if(el) el.innerHTML = '<div class="lb-loading">⏳ กำลังโหลด...</div>';
+  try {
+    lbData.money = await loadBoard(LB_KEY_MONEY);
+    lbData.stars  = await loadBoard(LB_KEY_STARS);
+  } catch(e) {
+    lbData = { money: [], stars: [] };
+  }
+  renderLbTable();
+}
+
+function showLbStatus(msg, color) {
+  const el = document.getElementById('lbStatus');
+  if(!el) return;
+  el.textContent = msg;
+  el.style.color = color;
+  setTimeout(() => { if(el) el.textContent = ''; }, 3000);
+}
+
+function rankEmoji(r) {
+  if(r === 1) return '🥇';
+  if(r === 2) return '🥈';
+  if(r === 3) return '🥉';
+  return '#' + r;
+}
+
+function fmtMoney(n) {
+  if(n >= 1e9) return '$' + (n/1e9).toFixed(2) + 'B';
+  if(n >= 1e6) return '$' + (n/1e6).toFixed(2) + 'M';
+  if(n >= 1e3) return '$' + (n/1e3).toFixed(1) + 'K';
+  return '$' + n;
+}
+
+function renderLbTable() {
+  const wrap = document.getElementById('lbTableWrap');
+  const myRankEl = document.getElementById('lbMyRank');
+  if(!wrap) return;
+
+  const board = lbData[lbTab] || [];
+  const pid = getPlayerId();
+
+  if(!board.length) {
+    wrap.innerHTML = '<div class="lb-empty">ยังไม่มีข้อมูล<br><small>เป็นคนแรกที่บันทึกคะแนน!</small></div>';
+    if(myRankEl) myRankEl.innerHTML = '';
+    return;
+  }
+
+  let myRank = -1;
+  let html = '';
+  board.forEach((entry, i) => {
+    const rank = i + 1;
+    const isMe = entry.id === pid;
+    if(isMe) myRank = rank;
+    const rankClass = rank <= 3 ? 'rank-' + rank : '';
+    const meClass = isMe ? ' me' : '';
+    const val = lbTab === 'money'
+      ? `<div class="lb-val">${fmtMoney(entry.money)}</div>`
+      : `<div class="lb-val" style="font-size:16px">${'⭐'.repeat(Math.min(entry.stars, 10))}${entry.stars > 10 ? ' +' + (entry.stars-10) : ''} <span style="font-size:10px;color:#aaa">(${entry.stars})</span></div>`;
+
+    html += `
+      <div class="lb-row ${rankClass}${meClass}">
+        <div class="lb-rank">${rankEmoji(rank)}</div>
+        <div class="lb-name">${escHtml(entry.name)}${isMe ? ' <small>◀ คุณ</small>' : ''}</div>
+        ${val}
+      </div>`;
+  });
+
+  wrap.innerHTML = html;
+
+  if(myRankEl) {
+    if(myRank > 0) {
+      myRankEl.innerHTML = `อันดับของคุณ: <strong>#${myRank}</strong> จาก ${board.length} คน`;
+    } else if(myPlayerName) {
+      myRankEl.innerHTML = `คุณยังไม่ติด Top ${MAX_LB} — เร่งขุดต่อไป! ⛏️`;
+    } else {
+      myRankEl.innerHTML = 'กรอกชื่อและบันทึกคะแนนเพื่อติดบอร์ด!';
+    }
+  }
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function switchLbTab(tab) {
+  lbTab = tab;
+  document.querySelectorAll('.lb-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  renderLbTable();
+}
+
+function openLeaderboard() {
+  // Remove existing overlay if any
+  const existing = document.getElementById('lbOverlay');
+  if(existing) { existing.remove(); return; }
+
+  const ov = document.createElement('div');
+  ov.className = 'lb-overlay';
+  ov.id = 'lbOverlay';
+  ov.innerHTML = `
+    <div class="lb-box">
+      <div class="lb-header">
+        <div class="lb-title">🏆 TOP 100 โลก</div>
+        <button class="lb-close" onclick="document.getElementById('lbOverlay').remove()">✕</button>
+      </div>
+      <div class="lb-name-area">
+        <label>ชื่อผู้เล่น:</label>
+        <input class="lb-name-input" id="lbNameInput" maxlength="20"
+          placeholder="กรอกชื่อของคุณ..."
+          value="${escHtml(myPlayerName)}"
+          onkeydown="if(event.key==='Enter') lbDoSubmit()">
+        <button class="lb-submit" onclick="lbDoSubmit()">📤 บันทึก</button>
+      </div>
+      <div style="padding:6px 24px 0;font-size:10px" id="lbStatus"></div>
+      <div class="lb-tabs">
+        <button class="lb-tab active" data-tab="money" onclick="switchLbTab('money')">💰 เงินรวม</button>
+        <button class="lb-tab" data-tab="stars" onclick="switchLbTab('stars')">⭐ ดาวสูงสุด</button>
+      </div>
+      <div class="lb-table-wrap" id="lbTableWrap">
+        <div class="lb-loading">⏳ กำลังโหลด...</div>
+      </div>
+      <div class="lb-my-rank" id="lbMyRank"></div>
+    </div>`;
+
+  ov.addEventListener('click', (e) => { if(e.target === ov) ov.remove(); });
+  document.body.appendChild(ov);
+  loadLeaderboards();
+}
+
+function lbDoSubmit() {
+  const name = document.getElementById('lbNameInput').value;
+  submitScore(name);
+}
+
+// INIT
+generateMine();
+renderMine();
+renderAll();
+</script>
+</body>
+</html>
