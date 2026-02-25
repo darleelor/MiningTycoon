@@ -370,3 +370,70 @@
     font-size: 11px; color: var(--text-dim); text-align: center; flex-shrink: 0;
   }
   .lb-my-rank strong { color: var(--gold); }
+
+  /* ===== VISITOR COUNTER ===== */
+  .visitor-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 7px 0 12px;
+    flex-wrap: wrap;
+  }
+
+  .visitor-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 50px;
+    padding: 6px 16px;
+    font-size: 12px;
+    color: var(--text-dim);
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .visitor-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.02), transparent);
+    transform: translateX(-100%);
+    animation: shimmer 3s infinite;
+  }
+  @keyframes shimmer { to { transform: translateX(100%); } }
+
+  .visitor-card:hover { border-color: rgba(245,200,66,0.3); background: rgba(245,200,66,0.04); }
+
+  .visitor-icon { font-size: 14px; }
+
+  .visitor-num {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    color: var(--gold);
+    min-width: 50px;
+    text-align: center;
+  }
+
+  .visitor-live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #2ecc71;
+    box-shadow: 0 0 6px #2ecc71;
+    animation: blink 1.4s infinite;
+    flex-shrink: 0;
+  }
+
+  .visitor-label { font-size: 10px; color: var(--text-dim); }
+
+  /* Counter tick animation */
+  @keyframes countTick {
+    0%   { transform: translateY(0);     opacity: 1; }
+    40%  { transform: translateY(-8px);  opacity: 0; }
+    41%  { transform: translateY(8px);   opacity: 0; }
+    100% { transform: translateY(0);     opacity: 1; }
+  }
+  .tick { animation: countTick 0.35s ease; }

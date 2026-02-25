@@ -10,6 +10,24 @@
 
 <h1>⛏️ MINING TYCOON ⛏️</h1>
 <div class="stars-bar" id="starsBar">☆☆☆☆☆</div>
+<div class="visitor-bar">
+  <div class="visitor-card">
+    <span class="visitor-icon">👁️</span>
+    <span class="visitor-label">ยอดเข้าชมวันนี้</span>
+    <span class="visitor-num" id="vcToday">...</span>
+  </div>
+  <div class="visitor-card">
+    <span class="visitor-icon">🌐</span>
+    <span class="visitor-label">ยอดเข้าชมทั้งหมด</span>
+    <span class="visitor-num" id="vcTotal">...</span>
+  </div>
+  <div class="visitor-card">
+    <span class="visitor-live-dot"></span>
+    <span class="visitor-label">ออนไลน์ตอนนี้</span>
+    <span class="visitor-num" id="vcOnline">...</span>
+  </div>
+</div>
+
 
 <div class="game-wrapper">
   <!-- LEFT -->
@@ -757,6 +775,138 @@ function lbDoSubmit() {
   const name = document.getElementById('lbNameInput').value;
   submitScore(name);
 }
+
+
+// ===== VISITOR COUNTER SYSTEM =====
+const VC_KEY_TOTAL   = 'vc-total';
+const VC_KEY_TODAY   = 'vc-today-';
+const VC_KEY_ONLINE  = 'vc-online';
+const VC_SESSION_KEY = 'vc-session-id';
+const VC_HEARTBEAT   = 25000; // 25s heartbeat
+const VC_ONLINE_TTL  = 60000; // ถือว่า online ถ้า heartbeat ภายใน 60s
+
+let vcSessionId = null;
+
+function getVcSession() {
+  if(vcSessionId) return vcSessionId;
+  vcSessionId = 'vs_' + Math.random().toString(36).slice(2,10) + '_' + Date.now().toString(36);
+  return vcSessionId;
+}
+
+function todayKey() {
+  const d = new Date();
+  return VC_KEY_TODAY + d.getFullYear() + '_' + (d.getMonth()+1) + '_' + d.getDate();
+}
+
+function animateCount(el, newVal) {
+  if(!el) return;
+  el.classList.remove('tick');
+  void el.offsetWidth;
+  el.textContent = fmtVisitors(newVal);
+  el.classList.add('tick');
+  setTimeout(() => el.classList.remove('tick'), 400);
+}
+
+function fmtVisitors(n) {
+  if(isNaN(n) || n === null) return '0';
+  if(n >= 1000000) return (n/1000000).toFixed(1) + 'M';
+  if(n >= 1000)    return (n/1000).toFixed(1) + 'K';
+  return String(n);
+}
+
+async function vcInit() {
+  const sid = getVcSession();
+  const tKey = todayKey();
+
+  try {
+    // --- บันทึก session online ---
+    await window.storage.set(VC_KEY_ONLINE + '_' + sid, Date.now().toString(), true);
+
+    // --- เพิ่ม total views ---
+    let total = 0;
+    try { const r = await window.storage.get(VC_KEY_TOTAL, true); total = parseInt(r.value)||0; } catch(e){}
+    total++;
+    await window.storage.set(VC_KEY_TOTAL, String(total), true);
+
+    // --- เพิ่ม today views ---
+    let today = 0;
+    try { const r = await window.storage.get(tKey, true); today = parseInt(r.value)||0; } catch(e){}
+    today++;
+    await window.storage.set(tKey, String(today), true);
+
+    // --- อ่านค่า online (นับ keys ที่ยัง active ใน 60s) ---
+    const onlineCount = await countOnline();
+
+    // แสดงผล
+    animateCount(document.getElementById('vcTotal'),  total);
+    animateCount(document.getElementById('vcToday'),  today);
+    animateCount(document.getElementById('vcOnline'), onlineCount);
+
+  } catch(e) {
+    // storage ไม่พร้อม — แสดง 0
+    ['vcTotal','vcToday','vcOnline'].forEach(id => {
+      const el = document.getElementById(id);
+      if(el) el.textContent = '0';
+    });
+  }
+}
+
+async function countOnline() {
+  // List all online session keys
+  try {
+    const result = await window.storage.list(VC_KEY_ONLINE + '_', true);
+    const keys = result.keys || [];
+    let alive = 0;
+    const now = Date.now();
+    // Sample: check up to 50 keys to estimate online count
+    const toCheck = keys.slice(0, 50);
+    for(const k of toCheck) {
+      try {
+        const r = await window.storage.get(k, true);
+        const ts = parseInt(r.value) || 0;
+        if(now - ts < VC_ONLINE_TTL) alive++;
+      } catch(e) {}
+    }
+    // If more than 50 keys, scale estimate
+    if(keys.length > 50) alive = Math.round(alive * keys.length / 50);
+    return Math.max(1, alive); // ตัวเองนับเป็น 1 เสมอ
+  } catch(e) {
+    return 1;
+  }
+}
+
+async function vcHeartbeat() {
+  const sid = getVcSession();
+  try {
+    // อัพเดต timestamp ให้รู้ว่ายังออนไลน์
+    await window.storage.set(VC_KEY_ONLINE + '_' + sid, Date.now().toString(), true);
+
+    // อัพเดตยอด online แบบ live
+    const onlineCount = await countOnline();
+    const el = document.getElementById('vcOnline');
+    if(el && el.textContent !== fmtVisitors(onlineCount)) {
+      animateCount(el, onlineCount);
+    }
+
+    // อัพเดต today ด้วย (ถ้าวันเปลี่ยน)
+    const tKey = todayKey();
+    let today = 0;
+    try { const r = await window.storage.get(tKey, true); today = parseInt(r.value)||0; } catch(e){}
+    animateCount(document.getElementById('vcToday'), today);
+
+    // อัพเดต total
+    let total = 0;
+    try { const r = await window.storage.get(VC_KEY_TOTAL, true); total = parseInt(r.value)||0; } catch(e){}
+    animateCount(document.getElementById('vcTotal'), total);
+
+  } catch(e) {}
+}
+
+// Init + heartbeat loop
+(async () => {
+  await vcInit();
+  setInterval(vcHeartbeat, VC_HEARTBEAT);
+})();
 
 // INIT
 generateMine();
